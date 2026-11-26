@@ -1,0 +1,57 @@
+{
+  "name": "desktop-rug-win",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Hereke — a cloth rug on the Windows desktop, ported from Desktop Rug.",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "test": "vitest run",
+    "lint": "eslint .",
+    "dist": "electron-vite build && electron-builder --win"
+  },
+  "author": "Hereke",
+  "build": {
+    "appId": "dev.desktoprug.win",
+    "productName": "Hereke",
+    "copyright": "GPL-3.0-only",
+    "directories": { "output": "release" },
+    "files": ["out/**/*", "package.json", "resources/icon-1024.png", "resources/icon.ico"],
+    "asarUnpack": ["**/node_modules/koffi/**", "**/node_modules/@koromix/**", "resources/bin/**"],
+    "win": {
+      "icon": "resources/icon.ico",
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Hereke"
+    },
+    "portable": { "artifactName": "Hereke-portable.exe" }
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "eslint": "^10.15.0",
+    "png-to-ico": "^3.0.2",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.1"
+  },
+  "dependencies": {
+    "koffi": "^3.3.8"
+  }
+}

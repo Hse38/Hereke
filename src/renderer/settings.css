@@ -1,0 +1,48 @@
+body {
+  margin: 0;
+  background: #f4f1ea;
+  color: #1c1915;
+  font: 13px/1.4 'Segoe UI', sans-serif;
+}
+
+main {
+  padding: 16px 18px 18px;
+}
+
+h1 {
+  margin: 0 0 14px;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+form {
+  display: grid;
+  gap: 8px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 190px 1fr 52px;
+  gap: 10px;
+  align-items: center;
+}
+
+.row span {
+  text-align: right;
+}
+
+output {
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+button {
+  font: inherit;
+  padding: 6px 10px;
+}

@@ -1,0 +1,121 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.hint {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  margin: 0;
+  font: 13px/1.4 sans-serif;
+  color: #3a342c;
+  pointer-events: none;
+  opacity: 0.8;
+}
+
+.handle {
+  position: fixed;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid #222;
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.handle.active {
+  background: #4c8dff;
+}
+
+.toolbar {
+  position: fixed;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: rgba(28, 28, 30, 0.86);
+  color: #fff;
+  pointer-events: auto;
+}
+
+.toolbar[hidden] {
+  display: none;
+}
+
+.swatches {
+  display: flex;
+  gap: 6px;
+}
+
+.swatch {
+  position: relative;
+  box-sizing: border-box;
+  width: 54px;
+  height: 36px;
+  padding: 0;
+  border: 2.5px solid transparent;
+  border-radius: 4px;
+  background: #111 center/cover no-repeat;
+}
+
+.swatch.on {
+  border-color: #4c8dff;
+}
+
+.swatch .x {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font: 11px/14px sans-serif;
+  text-align: center;
+}
+
+.add,
+.trash {
+  box-sizing: border-box;
+  height: 36px;
+  border-radius: 4px;
+  background: transparent;
+  color: #fff;
+}
+
+.add {
+  width: 54px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  font-size: 20px;
+}
+
+.trash {
+  width: 28px;
+  border: 0;
+  display: grid;
+  place-items: center;
+}
+
+.sep {
+  width: 1px;
+  height: 24px;
+  background: rgba(255, 255, 255, 0.28);
+}
