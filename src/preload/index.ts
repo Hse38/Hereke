@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { BootState, MeshState, PlacementDTO, RugCommand } from '../shared/state'
+import type { Features } from '../shared/features'
 import type { TuningDTO } from '../shared/tuning'
 
 contextBridge.exposeInMainWorld('rug', {
@@ -32,6 +33,18 @@ contextBridge.exposeInMainWorld('rug', {
   },
   copyTuning() {
     ipcRenderer.send('rug:tuning-copy')
+  },
+  setFeatures(features: Features) {
+    ipcRenderer.send('rug:features', features)
+  },
+  requestIcons() {
+    ipcRenderer.send('rug:icons-request')
+  },
+  onIcons(cb: (centers: { x: number; y: number }[], iconSize: number) => void) {
+    const listener = (_event: IpcRendererEvent, centers: { x: number; y: number }[], iconSize: number) =>
+      cb(centers, iconSize)
+    ipcRenderer.on('rug:icons', listener)
+    return () => ipcRenderer.removeListener('rug:icons', listener)
   },
   onCursor(cb: (x: number, y: number) => void) {
     const listener = (_event: IpcRendererEvent, x: number, y: number) => cb(x, y)

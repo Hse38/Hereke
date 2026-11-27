@@ -1,8 +1,10 @@
 import { Cloth } from '../../sim/cloth'
 import { RenderMesh } from '../../sim/renderMesh'
+import type { SpritePose } from '../../shared/state'
 import { cameraHeight } from '../camera'
 import { SeparableBlur } from './blur'
-import { compositeFs, fullVs, rugFs, rugVs, shadowFs, shadowVs, uniformFloats } from './shaders'
+import { compositeFs, fullVs, rugFs, rugVs, shadowFs, shadowVs, spriteFs, spriteVs, uniformFloats } from './shaders'
+import { makeRobotTexture } from './textures'
 
 function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
   const shader = gl.createShader(type)
@@ -115,6 +117,14 @@ export class RugRenderer {
   private maskB: Mask | null = null
   private maskW = 0
   private maskH = 0
+  cats: WebGLTexture[][] | null = null
+  private readonly spriteProg: WebGLProgram
+  private readonly spriteVao: WebGLVertexArrayObject
+  private readonly spriteVbo: WebGLBuffer
+  private readonly spriteBuf = new Float32Array(30)
+  private readonly shadeLoc: WebGLUniformLocation
+  private readonly robotTex: WebGLTexture
+  private readonly catBodies = [0.859375, 0.8671875, 0.8671875, 0.8880208333333334]
 
   constructor(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', {
@@ -151,6 +161,23 @@ export class RugRenderer {
     gl.enableVertexAttribArray(2)
     gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 32, 24)
     gl.bindVertexArray(null)
+    this.spriteProg = link(gl, spriteVs, spriteFs)
+    const spriteVao = gl.createVertexArray()
+    const spriteVbo = gl.createBuffer()
+    const shade = gl.getUniformLocation(this.spriteProg, 'shade')
+    if (!spriteVao || !spriteVbo || !shade) throw new Error('sprite oluşturulamadı')
+    this.spriteVao = spriteVao
+    this.spriteVbo = spriteVbo
+    this.shadeLoc = shade
+    gl.bindVertexArray(spriteVao)
+    gl.bindBuffer(gl.ARRAY_BUFFER, spriteVbo)
+    gl.bufferData(gl.ARRAY_BUFFER, this.spriteBuf.byteLength, gl.DYNAMIC_DRAW)
+    gl.enableVertexAttribArray(0)
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0)
+    gl.enableVertexAttribArray(1)
+    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 12)
+    gl.bindVertexArray(null)
+    this.robotTex = makeRobotTexture(gl)
     gl.clearColor(0, 0, 0, 0)
     gl.clearDepth(1)
   }
@@ -172,6 +199,7 @@ export class RugRenderer {
     sideThickness: number
     shadowAlpha: number
     cornerRadius: number
+    sprites: SpritePose[]
   }): void {
     const gl = this.gl
     if (!this.pattern) {
@@ -227,6 +255,109 @@ export class RugRenderer {
     gl.bindVertexArray(this.vao)
     gl.bindTexture(gl.TEXTURE_2D, this.pattern)
     gl.drawArrays(gl.TRIANGLES, 0, this.vertCount)
+    this.drawSprites(opts.sprites, opts.cloth)
+  }
+
+  private drawSprites(sprites: SpritePose[], cloth: Cloth): void {
+    const mesh = this.mesh
+    if (!mesh || sprites.length === 0) return
+    const gl = this.gl
+    const placement = cloth.fittedPlacement()
+    const size = cloth.restSize
+    gl.disable(gl.DEPTH_TEST)
+    gl.enable(gl.BLEND)
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    gl.useProgram(this.spriteProg)
+    gl.bindVertexArray(this.spriteVao)
+    gl.activeTexture(gl.TEXTURE0)
+    for (const sprite of sprites) {
+      const robot = sprite.kind === 4
+      const sheet = robot ? null : this.cats?.[sprite.kind]
+      const tex = robot ? this.robotTex : sheet?.[sprite.anim] ?? sheet?.[0]
+      if (!tex) continue
+      const u = sprite.x / size.x + 0.5
+      const v = sprite.y / size.y + 0.5
+      const hit = mesh.sample(u, v)
+      let cx = hit.pos.x
+      let cy = hit.pos.y
+      let cz = hit.pos.z
+      let nx = hit.nrm.x
+      let ny = hit.nrm.y
+      let nz = hit.nrm.z
+      let scale = 1
+      if (sprite.lifted) {
+        const xy = placement.point(u, v)
+        cx = xy.x
+        cy = xy.y
+        cz += 35
+        nx = 0
+        ny = 0
+        nz = 1
+        scale = 1.12
+      }
+      const body = this.catBodies[sprite.kind] ?? 0.86
+      const w = robot ? 120 * scale : (180 / body) * scale
+      const h = robot ? w : w * (128 / 192)
+      const a = placement.angle + sprite.heading
+      const ax = this.onPlane(Math.cos(a), Math.sin(a), 0, nx, ny, nz)
+      const ay = this.onPlane(-Math.sin(a), Math.cos(a), 0, nx, ny, nz)
+      const col = sprite.frame % 4
+      const row = Math.trunc(sprite.frame / 4)
+      const corner = (sx: number, sy: number, offX: number, offY: number, offZ: number) => {
+        const px = cx + nx * 2 + ax[0] * ((sx * w) / 2) + ay[0] * ((sy * h) / 2) + offX
+        const py = cy + ny * 2 + ax[1] * ((sx * w) / 2) + ay[1] * ((sy * h) / 2) + offY
+        const pz = cz + nz * 2 + ax[2] * ((sx * w) / 2) + ay[2] * ((sy * h) / 2) + offZ
+        const uu = robot ? (sx + 1) / 2 : (col + (sx + 1) / 2) / 4
+        const metalV = robot ? (1 - sy) / 2 : (row + (1 - sy) / 2) / 4
+        return [px, py, pz, uu, 1 - metalV] as const
+      }
+      const quad: ReadonlyArray<readonly [number, number, number, number, number]> = [
+        corner(-1, -1, 0, 0, 0),
+        corner(1, -1, 0, 0, 0),
+        corner(1, 1, 0, 0, 0),
+        corner(-1, -1, 0, 0, 0),
+        corner(1, 1, 0, 0, 0),
+        corner(-1, 1, 0, 0, 0)
+      ]
+      const shadow = sprite.lifted ? [10, -14, -36] : [2, -3, -1]
+      gl.bindTexture(gl.TEXTURE_2D, tex)
+      this.stamp(quad, shadow[0], shadow[1], shadow[2])
+      gl.uniform1f(this.shadeLoc, sprite.lifted ? -0.18 : -0.28)
+      gl.drawArrays(gl.TRIANGLES, 0, 6)
+      this.stamp(quad, 0, 0, 0)
+      gl.uniform1f(this.shadeLoc, 1)
+      gl.drawArrays(gl.TRIANGLES, 0, 6)
+    }
+    gl.disable(gl.BLEND)
+  }
+
+  private stamp(
+    quad: ReadonlyArray<readonly [number, number, number, number, number]>,
+    ox: number,
+    oy: number,
+    oz: number
+  ): void {
+    const dst = this.spriteBuf
+    let o = 0
+    for (const p of quad) {
+      dst[o++] = p[0] + ox
+      dst[o++] = p[1] + oy
+      dst[o++] = p[2] + oz
+      dst[o++] = p[3]
+      dst[o++] = p[4]
+    }
+    const gl = this.gl
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.spriteVbo)
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, dst)
+  }
+
+  private onPlane(vx: number, vy: number, vz: number, nx: number, ny: number, nz: number): [number, number, number] {
+    const d = vx * nx + vy * ny + vz * nz
+    const x = vx - nx * d
+    const y = vy - ny * d
+    const z = vz - nz * d
+    const len = Math.hypot(x, y, z) || 1
+    return [x / len, y / len, z / len]
   }
 
   clear(pixelW: number, pixelH: number): void {

@@ -37,8 +37,19 @@ const text = {
     startup: 'Windows ile başlat',
     quit: 'Çıkış',
     settingsTitle: 'Hereke ayarları',
+    featuresTitle: 'Halının üstünde',
+    motionTitle: 'Hareket',
+    clothTitle: 'Kumaş',
+    lookTitle: 'Görünüş',
+    bumpsHint: 'Masaüstü ikonları halıyı kabartır.',
+    catsHint: 'Halının üzerinde dolaşırlar. Yok dersen hiçbiri kalmaz.',
+    fewerCats: 'Bir kedi eksilt',
+    moreCats: 'Bir kedi ekle',
+    none: 'Yok',
+    robotHint: 'Halının üzerinde gezer.',
     reset: 'Varsayılana dön',
     copy: 'Değerleri kopyala',
+    copied: 'Kopyalandı',
     add: 'Resim ekle',
     trash: 'Halıyı kaldır',
     deletePattern: 'Bu deseni sil',
@@ -55,7 +66,10 @@ const text = {
     columns: 'Kumaş detayı',
     sideThickness: 'Kenar kalınlığı',
     shadowAlpha: 'Gölge',
-    cornerRadius: 'Köşe yuvarlaklığı'
+    cornerRadius: 'Köşe yuvarlaklığı',
+    bumps: 'İkon tümsekleri',
+    cats: 'Kediler',
+    robot: 'Robot süpürge'
   },
   en: {
     show: 'Lay Out the Rug',
@@ -66,8 +80,19 @@ const text = {
     startup: 'Start with Windows',
     quit: 'Quit Hereke',
     settingsTitle: 'Hereke settings',
+    featuresTitle: 'On the rug',
+    motionTitle: 'Motion',
+    clothTitle: 'Cloth',
+    lookTitle: 'Look',
+    bumpsHint: 'Desktop icons raise the cloth.',
+    catsHint: 'They walk around on the rug. None removes them.',
+    fewerCats: 'Fewer cats',
+    moreCats: 'More cats',
+    none: 'None',
+    robotHint: 'It drives around on the rug.',
     reset: 'Reset',
     copy: 'Copy Values',
+    copied: 'Copied',
     add: 'Add your own image',
     trash: 'Put the rug away',
     deletePattern: 'Delete this pattern',
@@ -84,7 +109,10 @@ const text = {
     columns: 'Cloth detail',
     sideThickness: 'Edge thickness',
     shadowAlpha: 'Shadow',
-    cornerRadius: 'Corner radius'
+    cornerRadius: 'Corner radius',
+    bumps: 'Icon bumps',
+    cats: 'Cats',
+    robot: 'Robot vacuum'
   }
 } as const
 

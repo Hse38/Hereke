@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { app } from 'electron'
+import { sanitizeFeatures, type Features } from '../shared/features'
 import { placementOK, type PlacementDTO } from '../shared/state'
 import { sanitizeTuning, type TuningDTO } from '../shared/tuning'
 import { defaultPattern, isBuiltinPattern } from './patterns'
@@ -14,6 +15,7 @@ interface Persisted {
   pattern?: string
   hidden?: boolean
   tuning?: TuningDTO
+  features?: Features
 }
 
 let data: Persisted = { desktopStrategy: 'A', pattern: defaultPattern, hidden: false }
@@ -40,6 +42,7 @@ export function loadStore(): void {
   if (data.hidden !== true) data.hidden = false
   if (data.placement != null && !placementOK(data.placement)) data.placement = null
   data.tuning = sanitizeTuning(data.tuning)
+  data.features = sanitizeFeatures(data.features)
 }
 
 export function desktopStrategy(): DesktopStrategy {
@@ -85,5 +88,14 @@ export function tuning(): TuningDTO {
 
 export function setTuning(next: TuningDTO): void {
   data.tuning = sanitizeTuning(next)
+  save()
+}
+
+export function features(): Features {
+  return sanitizeFeatures(data.features)
+}
+
+export function setFeatures(next: Features): void {
+  data.features = sanitizeFeatures(next)
   save()
 }

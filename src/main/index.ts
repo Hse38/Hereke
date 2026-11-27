@@ -15,11 +15,13 @@ import {
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { screenOrigin, type Desk } from '../shared/coords'
+import { screenOrigin, screenToSim, type Desk } from '../shared/coords'
+import { sanitizeFeatures, type Features } from '../shared/features'
 import { localeOf, t, type Locale } from '../shared/i18n'
 import type { MeshState, RugCommand, ScreenView } from '../shared/state'
 import { placementOK } from '../shared/state'
 import { sanitizeTuning, tuningText, type TuningDTO } from '../shared/tuning'
+import { readDesktopIcons } from './icons'
 import { attachDesktopLayer } from './desktopLayer'
 import {
   defaultPattern,
@@ -37,7 +39,9 @@ import {
   setRugHidden,
   setSavedPlacement,
   setTuning,
-  tuning
+  setFeatures,
+  tuning,
+  features
 } from './store'
 
 protocol.registerSchemesAsPrivileged([
@@ -85,7 +89,9 @@ function send(cmd: RugCommand): void {
   for (const win of overlays) {
     if (!win.isDestroyed()) win.webContents.send('rug:command', cmd)
   }
-  if (cmd.type === 'tuning' && settings && !settings.isDestroyed()) settings.webContents.send('rug:command', cmd)
+  if (cmd.type === 'tuning' || cmd.type === 'features') {
+    if (settings && !settings.isDestroyed()) settings.webContents.send('rug:command', cmd)
+  }
 }
 
 function contains(bounds: Rectangle, x: number, y: number): boolean {
@@ -155,13 +161,15 @@ function openSettings(): void {
     return
   }
   const win = new BrowserWindow({
-    width: 520,
-    height: 680,
+    width: 500,
+    height: 920,
+    minWidth: 440,
+    minHeight: 560,
     show: false,
     autoHideMenuBar: true,
     title: t(locale, 'settingsTitle'),
     icon: iconFile('icon.ico'),
-    backgroundColor: '#f4f1ea',
+    backgroundColor: '#17211e',
     webPreferences: {
       preload: preloadPath(),
       contextIsolation: true,
@@ -302,6 +310,8 @@ if (!app.requestSingleInstanceLock()) {
       lastCursor = key
       host.webContents.send('rug:cursor', point.x, point.y)
     }, 32)
+    setTimeout(() => pushIcons(true), 600)
+    setInterval(() => pushIcons(false), 2000)
   })
 }
 
@@ -313,7 +323,8 @@ ipcMain.handle('rug:boot', (event) => {
     patterns: listPatterns(locale),
     placement: savedPlacement(),
     hidden: rugHidden(),
-    tuning: tuning()
+    tuning: tuning(),
+    features: features()
   }
   if (!info) {
     const desktop = unionBounds()
@@ -428,6 +439,51 @@ ipcMain.on('rug:tuning-reset', () => {
 
 ipcMain.on('rug:tuning-copy', () => {
   clipboard.writeText(tuningText(tuning()))
+})
+
+let lastIconKey = ''
+let lastIconCount = -1
+
+function pushIcons(force: boolean): void {
+  if (!host || host.isDestroyed()) return
+  if (!features().bumps) {
+    if (force || lastIconKey !== 'off') {
+      lastIconKey = 'off'
+      host.webContents.send('rug:icons', [], 0)
+    }
+    return
+  }
+  const raw = readDesktopIcons()
+  const desktop = unionBounds()
+  const centers = raw.centers.map((point) => {
+    const dip = screen.screenToDipPoint({ x: Math.round(point.x), y: Math.round(point.y) })
+    return screenToSim(dip.x, dip.y, desktop)
+  })
+  let iconSize = 48
+  const first = raw.centers[0]
+  if (raw.iconSize > 0 && first) {
+    const a = screen.screenToDipPoint({ x: Math.round(first.x), y: Math.round(first.y) })
+    const b = screen.screenToDipPoint({ x: Math.round(first.x + raw.iconSize), y: Math.round(first.y) })
+    iconSize = Math.max(16, Math.abs(b.x - a.x))
+  }
+  const key = `${Math.round(iconSize)}|${centers.map((c) => `${Math.round(c.x)},${Math.round(c.y)}`).join(';')}`
+  if (!force && key === lastIconKey) return
+  lastIconKey = key
+  if (centers.length !== lastIconCount) {
+    lastIconCount = centers.length
+    console.log(`icons: ${centers.length}`)
+  }
+  host.webContents.send('rug:icons', centers, iconSize)
+}
+
+ipcMain.on('rug:icons-request', () => pushIcons(true))
+
+ipcMain.on('rug:features', (_event, value: unknown) => {
+  if (!value || typeof value !== 'object') return
+  const next = sanitizeFeatures(value as Partial<Features>)
+  setFeatures(next)
+  send({ type: 'features', features: next })
+  pushIcons(true)
 })
 
 app.on('window-all-closed', () => {

@@ -1,3 +1,4 @@
+import type { Features } from './features'
 import type { TuningDTO } from './tuning'
 
 export interface PlacementDTO {
@@ -32,6 +33,7 @@ export interface BootState {
   placement: PlacementDTO | null
   hidden: boolean
   tuning: TuningDTO
+  features: Features
   /** Simülasyon bu pencerede koşar. Diğerleri yalnız çizer. */
   host: boolean
   bounds: DeskRect
@@ -47,6 +49,18 @@ export interface MeshState {
   columns: number
   pos: Float32Array | number[]
   edit: boolean
+  sprites: SpritePose[]
+}
+
+/** Halının üstündeki kedi veya robot. kind 4 robot süpürgedir. */
+export interface SpritePose {
+  kind: number
+  anim: number
+  frame: number
+  x: number
+  y: number
+  heading: number
+  lifted: boolean
 }
 
 export type RugCommand =
@@ -56,6 +70,7 @@ export type RugCommand =
   | { type: 'pattern'; id: string }
   | { type: 'patterns'; patterns: PatternInfo[]; selected: string }
   | { type: 'tuning'; tuning: TuningDTO; rebuild: boolean }
+  | { type: 'features'; features: Features }
 
 export function placementOK(value: unknown): value is PlacementDTO {
   if (!value || typeof value !== 'object') return false

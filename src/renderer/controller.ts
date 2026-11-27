@@ -1,13 +1,17 @@
+import { Cat } from '../sim/cat'
 import { Cloth, ClothParams, RugPlacement } from '../sim/cloth'
 import { FoldAnimation } from '../sim/foldAnimation'
+import { HeightField } from '../sim/heightField'
+import { Robot } from '../sim/robot'
 import type { Vec2 } from '../sim/vec'
 import { screenToSim, simToScreen, type Desk } from '../shared/coords'
+import { featureDefaults, type Features } from '../shared/features'
 import { localeOf, t } from '../shared/i18n'
-import type { BootState, MeshState, PatternInfo, PlacementDTO, RugCommand, ScreenView } from '../shared/state'
+import type { BootState, MeshState, PatternInfo, PlacementDTO, RugCommand, ScreenView, SpritePose } from '../shared/state'
 import { sanitizeTuning, type TuningDTO } from '../shared/tuning'
 import { ScreenCamera, pointInTriangle } from './camera'
 import { EditBar } from './editBar'
-import { loadPattern } from './gl/textures'
+import { loadCatSheets, loadPattern } from './gl/textures'
 import { RugRenderer } from './gl/renderer'
 import { bindPointer } from './input'
 
@@ -17,6 +21,8 @@ type Drag =
   | { kind: 'grab' }
   | { kind: 'move'; startX: number; startY: number; from: RugPlacement }
   | { kind: 'resize'; corner: number; from: RugPlacement }
+  | { kind: 'cat'; index: number }
+  | { kind: 'robot' }
 
 interface Fold {
   t: number
@@ -61,6 +67,11 @@ export class RugController {
   private patterns: PatternInfo[] = []
   private patternId = 'yahyali'
   private saved: PlacementDTO | null = null
+  private features: Features = { ...featureDefaults }
+  private floor: HeightField | null = null
+  private cats: { kind: number; cat: Cat }[] = []
+  private robot: Robot | null = null
+  private remoteSprites: SpritePose[] = []
   private tuning: TuningDTO = sanitizeTuning(undefined)
   private readonly proj = { data: new Float32Array(0) }
   private sideThickness = 6
@@ -109,7 +120,7 @@ export class RugController {
       this.drag !== null ||
       this.editMode ||
       this.editBar.hit(local.x, local.y) ||
-      (!!this.cloth && this.fold === null && this.clothHit(q))
+      (!!this.cloth && this.fold === null && (this.catAt(q) !== null || this.robotAt(q) || this.clothHit(q)))
     if (capture === this.capturing) return
     this.capturing = capture
     this.api?.setCapture(capture)
@@ -138,8 +149,17 @@ export class RugController {
       if (!this.host) this.applyMesh(mesh)
     })
     api.onCommand((cmd) => this.onCommand(cmd))
+    api.onIcons((centers, iconSize) => {
+      if (!this.host) return
+      this.applyIcons(centers, iconSize)
+    })
     this.resize()
     await this.setPattern(boot.patternId)
+    try {
+      this.renderer.cats = await loadCatSheets(this.renderer.gl)
+    } catch (err) {
+      console.error('kedi dokuları yok', err)
+    }
     if (this.host && !boot.hidden) {
       const placement = boot.placement ? fromDTO(boot.placement) : this.defaultPlacement()
       this.show(placement)
@@ -147,6 +167,7 @@ export class RugController {
       this.clearFrame()
       if (!this.host) this.api?.requestMesh()
     }
+    if (this.host) this.api.requestIcons()
     this.wake()
   }
 
@@ -166,6 +187,7 @@ export class RugController {
     this.patterns = boot.patterns
     this.patternId = boot.patternId
     this.saved = boot.placement
+    this.features = boot.features
     const locale = localeOf(boot.locale)
     this.editBar.setLabels(t(locale, 'add'), t(locale, 'trash'), t(locale, 'deletePattern'))
     this.editBar.setPatterns(boot.patterns, boot.patternId)
@@ -198,6 +220,7 @@ export class RugController {
     else if (cmd.type === 'show') this.showAnimated(this.saved ? fromDTO(this.saved) : this.defaultPlacement())
     else if (cmd.type === 'reset') this.showAnimated(this.defaultPlacement())
     else if (cmd.type === 'tuning') this.applyTuning(cmd.tuning, cmd.rebuild)
+    else if (cmd.type === 'features') this.applyFeatures(cmd.features)
   }
 
   private async setPattern(id: string): Promise<void> {
@@ -248,7 +271,9 @@ export class RugController {
   private show(placement: RugPlacement): void {
     const cloth = new Cloth(placement, this.tuning.columns)
     cloth.setParams(paramsFrom(cloth.params, this.tuning))
+    cloth.floor = this.features.bumps ? this.floor : null
     this.cloth = cloth
+    this.syncActors()
     this.meshDirty = true
     this.needsDraw = true
   }
@@ -295,13 +320,14 @@ export class RugController {
     if (!this.host) return
     const cloth = this.cloth
     if (!cloth) {
-      this.api?.publishMesh({
-        hidden: true,
-        placement: null,
-        columns: this.tuning.columns,
-        pos: new Float32Array(0),
-        edit: false
-      })
+    this.api?.publishMesh({
+      hidden: true,
+      placement: null,
+      columns: this.tuning.columns,
+      pos: new Float32Array(0),
+      edit: false,
+      sprites: []
+    })
       return
     }
     this.api?.publishMesh({
@@ -309,7 +335,8 @@ export class RugController {
       placement: toDTO(cloth.fittedPlacement()),
       columns: this.tuning.columns,
       pos: new Float32Array(cloth.pos),
-      edit: this.editMode && this.fold === null
+      edit: this.editMode && this.fold === null,
+      sprites: this.spritePoses()
     })
   }
 
@@ -330,6 +357,7 @@ export class RugController {
     cloth.restSize.y = placement.size.y
     cloth.pos.set(pos)
     this.editMode = mesh.edit
+    this.remoteSprites = mesh.sprites ?? []
     this.meshDirty = true
     this.needsDraw = true
     this.wake()
@@ -388,7 +416,9 @@ export class RugController {
       this.fold !== null ||
       this.drag !== null ||
       (cloth !== null && (cloth.grabbed !== null || !cloth.isSettled)) ||
-      this.needsDraw
+      this.needsDraw ||
+      (this.host && this.fold === null && this.features.cats && this.cats.length > 0) ||
+      (this.host && this.fold === null && this.features.robot && this.robot !== null)
     )
   }
 
@@ -428,6 +458,7 @@ export class RugController {
       this.stepFold()
       return true
     }
+    const moved = this.stepActors()
     const cloth = this.cloth
     if (cloth && (!cloth.isSettled || this.drag !== null || cloth.grabbed !== null)) {
       cloth.step(stepDt)
@@ -438,7 +469,7 @@ export class RugController {
       this.saveWhenSettled = false
       this.persist(cloth.fittedPlacement())
     }
-    return this.meshDirty
+    return moved || this.meshDirty
   }
 
   private stepFold(): void {
@@ -487,7 +518,8 @@ export class RugController {
       rebuild: this.meshDirty,
       sideThickness: this.sideThickness,
       shadowAlpha: this.shadowAlpha,
-      cornerRadius: this.cornerRadius
+      cornerRadius: this.cornerRadius,
+      sprites: this.host ? this.spritePoses() : this.remoteSprites
     })
     this.meshDirty = false
     this.placeChrome()
@@ -625,11 +657,25 @@ export class RugController {
       this.meshDirty = true
       if (target.kind === 'corner') this.drag = { kind: 'resize', corner: target.k, from: flat }
       else this.drag = { kind: 'move', startX: q.x, startY: q.y, from: flat }
-    } else if (this.clothHit(q)) {
-      const cam = this.cameraAt(q)
-      cloth.grab(cam.unproject(q.x, q.y, 0))
-      cloth.moveGrab(cam.unproject(q.x, q.y, cloth.params.grabLift))
-      this.drag = { kind: 'grab' }
+    } else {
+      const actor = this.actorAt(q)
+      if (actor === 'robot' && this.robot) {
+        this.robot.pickUp()
+        this.robot.carry(this.rugLocal(q))
+        this.drag = { kind: 'robot' }
+      } else if (typeof actor === 'number') {
+        const cat = this.cats[actor]
+        if (cat) {
+          cat.cat.pickUp()
+          cat.cat.carry(this.rugLocal(q))
+          this.drag = { kind: 'cat', index: actor }
+        }
+      } else if (this.clothHit(q)) {
+        const cam = this.cameraAt(q)
+        cloth.grab(cam.unproject(q.x, q.y, 0))
+        cloth.moveGrab(cam.unproject(q.x, q.y, cloth.params.grabLift))
+        this.drag = { kind: 'grab' }
+      }
     }
     if (!this.drag) {
       this.syncCapture()
@@ -661,9 +707,13 @@ export class RugController {
         )
       )
       this.meshDirty = true
-    } else {
+    } else if (drag.kind === 'resize') {
       cloth.flatten(resized(drag.from, drag.corner, q, this.desktop.width))
       this.meshDirty = true
+    } else if (drag.kind === 'cat') {
+      this.cats[drag.index]?.cat.carry(this.rugLocal(q))
+    } else {
+      this.robot?.carry(this.rugLocal(q))
     }
     this.needsDraw = true
     this.wake()
@@ -677,10 +727,174 @@ export class RugController {
     if (drag.kind === 'grab') {
       this.cloth?.release()
       this.saveWhenSettled = true
-    } else if (this.cloth) this.persist(this.cloth.fittedPlacement())
+    } else if (drag.kind === 'cat') this.cats[drag.index]?.cat.drop()
+    else if (drag.kind === 'robot') this.robot?.drop()
+    else if (this.cloth) this.persist(this.cloth.fittedPlacement())
     this.syncCapture()
     this.needsDraw = true
     this.wake()
+  }
+
+  private applyFeatures(features: Features): void {
+    this.features = features
+    if (this.cloth) {
+      this.cloth.floor = features.bumps ? this.floor : null
+      this.cloth.wake()
+    }
+    this.syncActors()
+    this.meshDirty = true
+    this.needsDraw = true
+    this.wake()
+  }
+
+  private applyIcons(centers: Vec2[], iconSize: number): void {
+    if (!this.features.bumps || centers.length === 0 || iconSize <= 0) {
+      this.floor = null
+    } else {
+      this.floor = HeightField.fromIcons(centers, iconSize, { x: 0, y: 0 }, { x: this.desktop.width, y: this.desktop.height })
+    }
+    if (!this.cloth) return
+    this.cloth.floor = this.features.bumps ? this.floor : null
+    this.cloth.wake()
+    this.meshDirty = true
+    this.needsDraw = true
+    this.wake()
+  }
+
+  private syncActors(): void {
+    const want = this.features.catCount
+    if (want <= 0) this.cats = []
+    else if (this.cloth && this.cats.length !== want) this.resizeCats(want)
+    if (this.drag?.kind === 'cat' && this.drag.index >= this.cats.length) this.drag = null
+    if (!this.features.robot) this.robot = null
+    else if (!this.robot && this.cloth) this.spawnRobot()
+  }
+
+  private resizeCats(want: number): void {
+    const cloth = this.cloth
+    if (!cloth) return
+    if (this.cats.length > want) {
+      this.cats.length = want
+      return
+    }
+    const size = cloth.restSize
+    const spots = [
+      { x: -size.x * 0.22, y: size.y * 0.12 },
+      { x: size.x * 0.18, y: -size.y * 0.16 },
+      { x: -size.x * 0.08, y: -size.y * 0.22 },
+      { x: size.x * 0.24, y: size.y * 0.18 }
+    ]
+    while (this.cats.length < want) {
+      const i = this.cats.length
+      const kind = i % 4
+      const pos = spots[i] ?? {
+        x: Math.cos(i * 1.7) * size.x * 0.2,
+        y: Math.sin(i * 1.7) * size.y * 0.2
+      }
+      this.cats.push({ kind, cat: new Cat(pos, kind * 1.7, 180, BigInt(i + 1) * 7919n) })
+    }
+  }
+
+  private spawnRobot(): void {
+    this.robot = new Robot({ x: 0, y: 0 }, 0.6, 42n)
+  }
+
+  private stepActors(): boolean {
+    const cloth = this.cloth
+    if (!cloth || this.fold) return false
+    const size = cloth.restSize
+    let any = false
+    if (this.cats.length > 0) {
+      const positions = this.cats.map((item) => item.cat.pos)
+      for (let i = 0; i < this.cats.length; i++) {
+        const others: Vec2[] = []
+        for (let j = 0; j < positions.length; j++) if (j !== i) {
+          const p = positions[j]
+          if (p) others.push(p)
+        }
+        this.cats[i]?.cat.update(stepDt, size, others, (p) => !cloth.isCovered({ x: p.x / size.x + 0.5, y: p.y / size.y + 0.5 }))
+      }
+      any = true
+    }
+    if (this.robot) {
+      this.robot.update(stepDt, size, (p) => !cloth.isCovered({ x: p.x / size.x + 0.5, y: p.y / size.y + 0.5 }))
+      any = true
+    }
+    if (any) this.needsDraw = true
+    return any
+  }
+
+  private spritePoses(): SpritePose[] {
+    if (this.fold) return []
+    const anims = ['walk', 'belly', 'scratch', 'lookup']
+    const sprites: SpritePose[] = []
+    for (const item of this.cats) {
+      const pose = item.cat.pose
+      sprites.push({
+        kind: item.kind,
+        anim: Math.max(0, anims.indexOf(pose.anim)),
+        frame: pose.frame,
+        x: pose.pos.x,
+        y: pose.pos.y,
+        heading: pose.heading,
+        lifted: pose.lifted
+      })
+    }
+    if (this.robot) {
+      const pose = this.robot.pose
+      sprites.push({
+        kind: 4,
+        anim: 0,
+        frame: 0,
+        x: pose.pos.x,
+        y: pose.pos.y,
+        heading: pose.heading,
+        lifted: pose.lifted
+      })
+    }
+    return sprites
+  }
+
+  private rugLocal(q: Vec2): Vec2 {
+    const cloth = this.cloth
+    if (!cloth) return q
+    const p = cloth.fittedPlacement()
+    const ax = p.axisX()
+    const ay = p.axisY()
+    const dx = q.x - p.center.x
+    const dy = q.y - p.center.y
+    return { x: dx * ax.x + dy * ax.y, y: dx * ay.x + dy * ay.y }
+  }
+
+  private actorAt(q: Vec2): number | 'robot' | null {
+    if (!this.cloth || this.fold) return null
+    const local = this.rugLocal(q)
+    for (let i = this.cats.length - 1; i >= 0; i--) {
+      const cat = this.cats[i]?.cat
+      if (!cat) continue
+      const dx = local.x - cat.pos.x
+      const dy = local.y - cat.pos.y
+      const a = -cat.heading
+      const rx = dx * Math.cos(a) - dy * Math.sin(a)
+      const ry = dx * Math.sin(a) + dy * Math.cos(a)
+      const L = cat.length
+      if ((rx / (L * 0.4)) ** 2 + (ry / (L * 0.2)) ** 2 <= 1) return i
+    }
+    if (this.robot) {
+      const dx = local.x - this.robot.pos.x
+      const dy = local.y - this.robot.pos.y
+      if (dx * dx + dy * dy <= (Robot.diameter * 0.45) ** 2) return 'robot'
+    }
+    return null
+  }
+
+  private catAt(q: Vec2): number | null {
+    const actor = this.actorAt(q)
+    return typeof actor === 'number' ? actor : null
+  }
+
+  private robotAt(q: Vec2): boolean {
+    return this.actorAt(q) === 'robot'
   }
 }
 

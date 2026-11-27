@@ -1,48 +1,272 @@
+:root {
+  color-scheme: dark;
+  --bg: #17211e;
+  --text: #f3efe4;
+  --muted: #c5cec6;
+  --track: #5f756c;
+  --gold: #e2c16a;
+  --line: #31423c;
+  --fill: #243530;
+  --ink: #14201c;
+  font: 13px/1.4 'Segoe UI Variable', 'Segoe UI', sans-serif;
+}
+
 body {
   margin: 0;
-  background: #f4f1ea;
-  color: #1c1915;
-  font: 13px/1.4 'Segoe UI', sans-serif;
+  background: var(--bg);
+  color: var(--text);
 }
 
 main {
-  padding: 16px 18px 18px;
+  padding: 18px 20px 20px;
 }
 
 h1 {
-  margin: 0 0 14px;
-  font-size: 16px;
+  margin: 0 0 16px;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+fieldset + fieldset,
+form fieldset {
+  margin-top: 18px;
+}
+
+legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.switch {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 16px;
+  align-items: center;
+  padding: 8px 0;
+}
+
+.name {
+  display: block;
   font-weight: 650;
 }
 
+.hint {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stepper button {
+  width: 32px;
+  padding: 0;
+}
+
+.stepper output {
+  min-width: 2.6rem;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.stepper button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.control {
+  position: relative;
+  width: 44px;
+  height: 26px;
+}
+
+.control input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.track {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--track);
+}
+
+.track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 1px var(--ink);
+  transition: transform 120ms ease;
+}
+
+.control input:checked + .track {
+  background: var(--gold);
+}
+
+.control input:checked + .track::after {
+  transform: translateX(18px);
+  background: var(--ink);
+  box-shadow: none;
+}
+
+.control input:focus-visible + .track {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
 form {
-  display: grid;
-  gap: 8px;
+  display: block;
 }
 
 .row {
   display: grid;
-  grid-template-columns: 190px 1fr 52px;
-  gap: 10px;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    'name value'
+    'slider slider';
+  gap: 2px 12px;
   align-items: center;
+  padding: 7px 0 4px;
 }
 
-.row span {
+.row label {
+  grid-area: name;
+}
+
+.row output {
+  grid-area: value;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
-output {
-  font-variant-numeric: tabular-nums;
+.row input {
+  grid-area: slider;
+}
+
+input[type='range'] {
+  --pct: 0%;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  appearance: none;
+  background-color: transparent;
+  background-image: linear-gradient(var(--gold), var(--gold)), linear-gradient(var(--track), var(--track));
+  background-repeat: no-repeat;
+  background-position: left center;
+  background-size: var(--pct) 4px, 100% 4px;
+  cursor: pointer;
+}
+
+input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--text);
+}
+
+input[type='range']::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--text);
+}
+
+input[type='range']:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+  border-radius: 999px;
 }
 
 .actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 16px;
+  margin-top: 18px;
 }
 
 button {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
   font: inherit;
-  padding: 6px 10px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--fill);
+}
+
+button:active {
+  background: #1c2b27;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+#copy {
+  background: var(--fill);
+  border-color: #3d524b;
+}
+
+#copy:hover {
+  background: #2c403a;
+}
+
+#copy:active {
+  background: #1e312c;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track::after {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  input[type='range'] {
+    appearance: auto;
+    background: none;
+  }
+
+  .track,
+  .track::after {
+    forced-color-adjust: auto;
+  }
 }

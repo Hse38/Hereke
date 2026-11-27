@@ -140,6 +140,33 @@ void main() {
 }
 `
 
+export const spriteVs = `#version 300 es
+precision highp float;
+${block}
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec2 aUv;
+out vec2 vUv;
+void main() {
+  vUv = aUv;
+  gl_Position = projectPos(aPos);
+  if (keepU() < -1e30) gl_Position.x = 0.0;
+}
+`
+
+export const spriteFs = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D tex;
+uniform float shade;
+out vec4 fragColor;
+void main() {
+  vec4 c = texture(tex, vUv);
+  float a = c.a * abs(shade);
+  if (shade < 0.0) fragColor = vec4(0.0, 0.0, 0.0, a);
+  else fragColor = vec4(c.rgb * a, a);
+}
+`
+
 export const blurFs = `#version 300 es
 precision highp float;
 in vec2 vUv;

@@ -20,7 +20,7 @@
     "productName": "Hereke",
     "copyright": "GPL-3.0-only",
     "directories": { "output": "release" },
-    "files": ["out/**/*", "package.json", "resources/icon-1024.png", "resources/icon.ico"],
+    "files": ["out/**/*", "package.json", "resources/**/*"],
     "asarUnpack": ["**/node_modules/koffi/**", "**/node_modules/@koromix/**", "resources/bin/**"],
     "win": {
       "icon": "resources/icon.ico",
