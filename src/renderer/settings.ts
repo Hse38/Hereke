@@ -124,16 +124,21 @@ const addSwitch = (key: (typeof featureKeys)[number]): void => {
   boxes.set(key, input)
 }
 
+const catCountNow = (): number => {
+  const count = currentFeatures.catCount
+  return typeof count === 'number' && Number.isFinite(count) ? count : 0
+}
+
 const paintCats = (): void => {
   if (!catReadout || !catLess || !catMore) return
-  const count = currentFeatures.catCount
+  const count = catCountNow()
   catReadout.textContent = count === 0 ? t(locale, 'none') : String(count)
   catLess.disabled = count <= 0
   catMore.disabled = count >= catCountMax
 }
 
 const setCatCount = (next: number): void => {
-  const catCount = Math.min(catCountMax, Math.max(0, next))
+  const catCount = Math.min(catCountMax, Math.max(0, Math.round(next)))
   currentFeatures = { ...currentFeatures, catCount, cats: catCount > 0 }
   paintCats()
   api.setFeatures(currentFeatures)
@@ -160,7 +165,7 @@ const addCatCount = (): void => {
   less.type = 'button'
   less.textContent = '−'
   less.setAttribute('aria-label', t(locale, 'fewerCats'))
-  less.addEventListener('click', () => setCatCount(currentFeatures.catCount - 1))
+  less.addEventListener('click', () => setCatCount(catCountNow() - 1))
   const output = document.createElement('output')
   output.id = 'cats-count'
   output.setAttribute('aria-live', 'polite')
@@ -168,7 +173,7 @@ const addCatCount = (): void => {
   more.type = 'button'
   more.textContent = '+'
   more.setAttribute('aria-label', t(locale, 'moreCats'))
-  more.addEventListener('click', () => setCatCount(currentFeatures.catCount + 1))
+  more.addEventListener('click', () => setCatCount(catCountNow() + 1))
   stepper.append(less, output, more)
   row.append(copyBlock, stepper)
   switches.append(row)

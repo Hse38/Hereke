@@ -762,7 +762,8 @@ export class RugController {
   }
 
   private syncActors(): void {
-    const want = this.features.catCount
+    const raw = this.features.catCount
+    const want = typeof raw === 'number' && Number.isFinite(raw) ? raw : 0
     if (want <= 0) this.cats = []
     else if (this.cloth && this.cats.length !== want) this.resizeCats(want)
     if (this.drag?.kind === 'cat' && this.drag.index >= this.cats.length) this.drag = null
